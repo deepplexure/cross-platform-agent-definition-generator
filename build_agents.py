@@ -79,7 +79,7 @@ def load_agent_definition(path: Path) -> AgentDefinition:
         id=raw_data["id"].strip(),
         title=raw_data["title"].strip(),
         description=raw_data["description"].strip(),
-        prompt=raw_data["prompt"].rstrip(),
+        prompt=normalize_prompt(raw_data["prompt"]),
         globs=globs,
         tools=tools,
         model=model.strip() if isinstance(model, str) else None,
@@ -97,6 +97,20 @@ def validate_string_list(
     ):
         raise BuildError(f"{path}: optional field '{field_name}' must be a list of strings")
     return [item.strip() for item in value]
+
+
+def normalize_prompt(prompt: str) -> str:
+    cleaned_prompt = prompt.rstrip()
+
+    # Some YAML block strings are authored with wrapper quotes to placate editors.
+    # Strip only a single leading/trailing wrapper quote rather than touching
+    # quotes that appear inside the prompt body.
+    if cleaned_prompt.startswith(("\"", "'")):
+        cleaned_prompt = cleaned_prompt[1:]
+    if cleaned_prompt.endswith(("\"", "'")):
+        cleaned_prompt = cleaned_prompt[:-1]
+
+    return cleaned_prompt.lstrip("\n").rstrip()
 
 
 def render_codex(agent: AgentDefinition) -> str:
