@@ -35,11 +35,17 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Build cross-platform agent description files from YAML sources."
     )
-    parser.add_argument(
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument(
         "--source-dir",
         type=Path,
         default=Path("agents"),
         help="Directory containing YAML agent definitions.",
+    )
+    source_group.add_argument(
+        "--input-file",
+        type=Path,
+        help="Single YAML agent definition file to build.",
     )
     parser.add_argument(
         "--dist-dir",
@@ -116,11 +122,12 @@ def normalize_prompt(prompt: str) -> str:
 def render_codex(agent: AgentDefinition) -> str:
     return "\n".join(
         [
-            f"# {agent.title}",
-            "",
-            agent.description,
-            "",
+            f'id = {toml_string(agent.id)}',
+            f'title = {toml_string(agent.title)}',
+            f'description = {toml_string(agent.description)}',
+            'prompt = """',
             agent.prompt,
+            '"""',
             "",
         ]
     )
@@ -153,6 +160,11 @@ def dump_frontmatter(data: dict[str, Any]) -> str:
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=False)
 
 
+def toml_string(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def write_output(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
@@ -165,9 +177,18 @@ def iter_source_files(source_dir: Path) -> list[Path]:
     return paths
 
 
+def resolve_source_files(args: argparse.Namespace) -> list[Path]:
+    if args.input_file is not None:
+        if not args.input_file.is_file():
+            raise BuildError(f"Input file not found: {args.input_file}")
+        return [args.input_file]
+
+    return iter_source_files(args.source_dir)
+
+
 def build_agent(agent: AgentDefinition, dist_dir: Path) -> list[Path]:
     output_paths = [
-        dist_dir / "codex" / agent.id / "AGENTS.md",
+        dist_dir / "codex" / agent.id / f"{agent.id}.toml",
         dist_dir / "claude" / f"{agent.id}.md",
         dist_dir / "cursor" / f"{agent.id}.mdc",
     ]
@@ -181,11 +202,10 @@ def build_agent(agent: AgentDefinition, dist_dir: Path) -> list[Path]:
 
 def main() -> int:
     args = parse_args()
-    source_dir = args.source_dir
     dist_dir = args.dist_dir
 
     try:
-        source_files = iter_source_files(source_dir)
+        source_files = resolve_source_files(args)
         generated_files: list[Path] = []
         seen_ids: set[str] = set()
 

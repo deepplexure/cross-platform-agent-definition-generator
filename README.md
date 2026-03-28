@@ -58,11 +58,17 @@ python3 build_agents.py
 
 The builder reads `*.yaml` and `*.yml` files from `agents/` and writes generated files into `dist/`.
 
+To build just one source file:
+
+```bash
+python3 build_agents.py --input-file agents/planner.yaml
+```
+
 ## Generated outputs
 
 For each agent definition, the builder creates:
 
-- `dist/codex/<id>/AGENTS.md`
+- `dist/codex/<id>/<id>.toml`
 - `dist/claude/<id>.md`
 - `dist/cursor/<id>.mdc`
 
